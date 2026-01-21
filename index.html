@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>안경 착용 감지기</title>
+    <style>
+        /* 깔끔한 디자인을 위한 CSS */
+        body {
+            font-family: 'Pretendard', -apple-system, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 350px;
+        }
+        h2 { color: #333; margin-bottom: 20px; }
+        #webcam-container {
+            margin: 20px 0;
+            border-radius: 15px;
+            overflow: hidden;
+            border: 5px solid #eee;
+        }
+        canvas { width: 100% !important; height: auto !important; }
+        
+        /* 상태 표시 배지 */
+        #result-badge {
+            font-size: 1.5rem;
+            font-weight: bold;
+            padding: 10px 20px;
+            border-radius: 10px;
+            margin-top: 15px;
+            display: none; /* 시작 전엔 숨김 */
+        }
+        .pass { background-color: #e6fffa; color: #38a169; border: 2px solid #38a169; }
+        .warn { background-color: #fff5f5; color: #e53e3e; border: 2px solid #e53e3e; }
+
+        button {
+            background-color: #4a90e2;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 10px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        button:hover { background-color: #357abd; }
+        #label-container { margin-top: 10px; font-size: 0.9rem; color: #666; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>안경 착용 검사</h2>
+    <button type="button" onclick="init()">카메라 시작</button>
+    <div id="webcam-container"></div>
+    <div id="result-badge">대기 중...</div>
+    <div id="label-container"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+<script type="text/javascript">
+    const URL = "https://teachablemachine.withgoogle.com/models/shfo242BH/";
+
+    let model, webcam, labelContainer, resultBadge, maxPredictions;
+
+    async function init() {
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
+
+        model = await tmImage.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+
+        const flip = true;
+        webcam = new tmImage.Webcam(300, 300, flip); 
+        await webcam.setup();
+        await webcam.play();
+        window.requestAnimationFrame(loop);
+
+        document.getElementById("webcam-container").appendChild(webcam.canvas);
+        labelContainer = document.getElementById("label-container");
+        resultBadge = document.getElementById("result-badge");
+        resultBadge.style.display = "block"; // 배지 표시
+
+        for (let i = 0; i < maxPredictions; i++) {
+            labelContainer.appendChild(document.createElement("div"));
+        }
+    }
+
+    async function loop() {
+        webcam.update();
+        await predict();
+        window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+        const prediction = await model.predict(webcam.canvas);
+        
+        // 각 확률을 가져옴 (클래스 명칭이 정확히 일치해야 합니다)
+        let hasGlasses = 0;
+        let noGlasses = 0;
+
+        for (let i = 0; i < maxPredictions; i++) {
+            const p = prediction[i];
+            labelContainer.childNodes[i].innerHTML = `${p.className}: ${(p.probability * 100).toFixed(0)}%`;
+
+            if (p.className === "안경 있음") hasGlasses = p.probability;
+            if (p.className === "안경 없음") noGlasses = p.probability;
+        }
+
+        // 로직 처리: 확률이 0.8(80%) 이상일 때 확실한 것으로 판단
+        if (hasGlasses > 0.8) {
+            resultBadge.innerText = "통과";
+            resultBadge.className = "pass";
+        } else if (noGlasses > 0.8) {
+            resultBadge.innerText = "경고";
+            resultBadge.className = "warn";
+        } else {
+            resultBadge.innerText = "인식 중...";
+            resultBadge.className = "";
+        }
+    }
+</script>
+</body>
+</html>
